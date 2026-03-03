@@ -1,0 +1,116 @@
+generator client {
+    provider = "prisma-client"
+    output   = "../src/generated/prisma"
+}
+
+datasource db {
+    provider = "postgresql"
+}
+
+enum Role {
+    ADMIN
+    USER
+}
+
+enum PackageTier {
+    FREE
+    SILVER
+    GOLD
+    DIAMOND
+}
+
+enum FileType {
+    IMAGE
+    VIDEO
+    PDF
+    AUDIO
+}
+
+model User {
+    id                  String    @id @default(cuid())
+    name                String
+    email               String    @unique
+    password            String
+    role                Role      @default(USER)
+    isEmailVerified     Boolean   @default(false)
+    emailVerifyToken    String?
+    passwordResetToken  String?
+    passwordResetExpiry DateTime?
+    createdAt           DateTime  @default(now())
+    updatedAt           DateTime  @updatedAt
+
+    subscriptions UserSubscription[]
+    folders       Folder[]
+    files         File[]
+}
+
+model SubscriptionPackage {
+    id               String      @id @default(cuid())
+    name             PackageTier @unique
+    maxFolders       Int
+    maxNestingLevel  Int
+    allowedFileTypes FileType[]
+    maxFileSizeMB    Int
+    totalFileLimit   Int
+    filesPerFolder   Int
+    isActive         Boolean     @default(true)
+    createdAt        DateTime    @default(now())
+    updatedAt        DateTime    @updatedAt
+
+    userSubscriptions UserSubscription[]
+}
+
+model UserSubscription {
+    id        String    @id @default(cuid())
+    userId    String
+    packageId String
+    startDate DateTime  @default(now())
+    endDate   DateTime?
+    isActive  Boolean   @default(true)
+    createdAt DateTime  @default(now())
+
+    user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+    package SubscriptionPackage @relation(fields: [packageId], references: [id])
+
+    @@index([userId, isActive])
+}
+
+model Folder {
+    id           String   @id @default(cuid())
+    name         String
+    userId       String
+    parentId     String?
+    nestingLevel Int      @default(1)
+    createdAt    DateTime @default(now())
+    updatedAt    DateTime @updatedAt
+
+    user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    parent   Folder?  @relation("FolderHierarchy", fields: [parentId], references: [id])
+    children Folder[] @relation("FolderHierarchy")
+    files    File[]
+
+    @@unique([name, userId, parentId])
+    @@index([userId])
+    @@index([parentId])
+}
+
+model File {
+    id           String   @id @default(cuid())
+    name         String
+    originalName String
+    mimeType     String
+    fileType     FileType
+    sizeMB       Float
+    url          String
+    publicId     String? // Cloudinary/S3 key
+    folderId     String
+    userId       String
+    createdAt    DateTime @default(now())
+    updatedAt    DateTime @updatedAt
+
+    folder Folder @relation(fields: [folderId], references: [id], onDelete: Cascade)
+    user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@index([folderId])
+}
